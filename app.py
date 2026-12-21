@@ -73,16 +73,34 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
 
 
 def get_scite_tallies(dois, api_key):
-    if not api_key or not dois:
-        return {}
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    try:
-        r = requests.post(SCITE_TALLIES_URL, headers=headers, json=dois, timeout=30)
-        if r.status_code == 200:
-            return r.json()
-    except Exception:
-        pass
-    return {}
+    if not dois:
+        return {"supporting": 0, "mentioning": 0, "contradicting": 0}
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    totals = {"supporting": 0, "mentioning": 0, "contradicting": 0}
+    # Scite's /tallies/aggregate accepts up to 100 DOIs per request
+    for i in range(0, len(dois), 100):
+        batch = dois[i:i + 100]
+        try:
+            r = requests.post(
+                "https://api.scite.ai/tallies/aggregate",
+                headers=headers,
+                json=batch,
+                timeout=30,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                totals["supporting"] += data.get("supporting", 0)
+                totals["mentioning"] += data.get("mentioning", 0)
+                totals["contradicting"] += data.get("contradicting", 0)
+            else:
+                st.warning(f"Scite API returned status {r.status_code}: {r.text}")
+        except Exception as e:
+            st.warning(f"Scite API error: {e}")
+
+    return totals
 
 
 def estimate_self_vs_external(works, inst_id, inst_name):
