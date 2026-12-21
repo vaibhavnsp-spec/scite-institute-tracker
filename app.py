@@ -41,18 +41,35 @@ def get_institution_overview(inst_id):
     return r.json()
 
 
-def get_recent_works(inst_id, max_works=50, years_back=2):
+def get_recent_works(inst_id, years_back=2, max_works=1000):
     short_id = inst_id.split("/")[-1]
     cutoff_date = (datetime.now() - timedelta(days=365 * years_back)).strftime("%Y-%m-%d")
     url = f"{OPENALEX_BASE}/works"
-    params = {
-        "filter": f"authorships.institutions.id:{short_id},has_doi:true,from_publication_date:{cutoff_date}",
-        "sort": "cited_by_count:desc",
-        "per-page": max_works,
-    }
-    r = requests.get(url, params=params, timeout=30)
-    r.raise_for_status()
-    return r.json().get("results", [])
+    all_works = []
+    cursor = "*"
+
+    while cursor and len(all_works) < max_works:
+        params = {
+            "filter": (
+                f"authorships.institutions.id:{short_id},"
+                f"from_publication_date:{cutoff_date},"
+                f"cited_by_count:>0"
+            ),
+            "sort": "cited_by_count:desc",
+            "per-page": 200,
+            "cursor": cursor,
+        }
+        r = requests.get(url, params=params, timeout=30)
+        if r.status_code != 200:
+            break
+        data = r.json()
+        results = data.get("results", [])
+        if not results:
+            break
+        all_works.extend(results)
+        cursor = data.get("meta", {}).get("next_cursor")
+
+    return all_works[:max_works]
 
 
 def get_scite_tallies(dois, api_key):
