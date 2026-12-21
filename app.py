@@ -86,44 +86,52 @@ def get_scite_tallies(dois, api_key):
 
 
 def estimate_self_vs_external(works, inst_id, inst_name):
-    """
-    Uses OpenAlex citing-work lookup on a sample of top papers
-    to estimate institutional self-citations vs external citations.
-    """
     short_id = inst_id.split("/")[-1]
     self_cites = 0
     external_cites = 0
+    papers_checked = 0
 
-    for work in works[:20]:  # Sample top 20 cited papers to stay fast
+    progress_bar = st.progress(0, text="Checking citing papers...")
+    total = len(works)
+
+    for idx, work in enumerate(works):
         work_id = work.get("id", "").split("/")[-1]
         if not work_id:
             continue
+
         url = f"{OPENALEX_BASE}/works"
-        params = {"filter": f"cites:{work_id}", "per-page": 50}
+        params = {"filter": f"cites:{work_id}", "per-page": 200}
         try:
             r = requests.get(url, params=params, timeout=20)
-            if r.status_code != 200:
-                continue
-            citing_works = r.json().get("results", [])
-            for cw in citing_works:
-                matched_self = False
-                for auth in cw.get("authorships", []):
-                    for inst in auth.get("institutions", []):
-                        cid = (inst.get("id") or "").split("/")[-1]
-                        cname = (inst.get("display_name") or "").lower()
-                        if cid == short_id or (inst_name.lower() in cname and inst_name):
-                            matched_self = True
+            if r.status_code == 200:
+                citing_works = r.json().get("results", [])
+                for cw in citing_works:
+                    matched_self = False
+                    for auth in cw.get("authorships", []):
+                        for inst in auth.get("institutions", []):
+                            cid = (inst.get("id") or "").split("/")[-1]
+                            cname = (inst.get("display_name") or "").lower()
+                            if cid == short_id or (inst_name.lower() in cname and inst_name):
+                                matched_self = True
+                                break
+                        if matched_self:
                             break
                     if matched_self:
-                        break
-                if matched_self:
-                    self_cites += 1
-                else:
-                    external_cites += 1
+                        self_cites += 1
+                    else:
+                        external_cites += 1
+                papers_checked += 1
         except Exception:
-            continue
+            pass
 
-    return self_cites, external_cites
+        if total > 0:
+            progress_bar.progress(
+                (idx + 1) / total,
+                text=f"Checking citing papers: {idx + 1} of {total} cited papers processed..."
+            )
+
+    progress_bar.empty()
+    return self_cites, external_cites, papers_checked
 
 
 # -----------------------------------
