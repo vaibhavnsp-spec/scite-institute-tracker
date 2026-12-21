@@ -73,6 +73,98 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
 
 
 def get_scite_tallies(dois, api_key):
+def get_editorial_notices(dois, api_key):
+    """Fetches retraction status and editorial notices from Scite AI POST /papers."""
+    if not dois:
+        return []
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    notices = []
+    # Scite POST /papers accepts up to 500 DOIs per request
+    for i in range(0, len(dois), 500):
+        batch = dois[i:i + 500]
+        try:
+            r = requests.post(
+                "https://api.scite.ai/papers",
+                headers=headers,
+                json={"dois": batch},
+                timeout=30,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                papers = data.get("papers", data) if isinstance(data, dict) else data
+                for p in papers:
+                    if not isinstance(p, dict):
+                        continue
+                    doi = p.get("doi", "")
+                    title = p.get("title", "Untitled")
+                    raw_notices = p.get("editorialNotices") or []
+                    is_retracted = p.get("retracted", False)
+
+                    if raw_notices:
+                        for n in raw_notices:
+                            status = n.get("status", "Editorial Notice") if isinstance(n, dict) else str(n)
+                            notice_doi = n.get("noticeDoi", "") if isinstance(n, dict) else ""
+                            date = n.get("date", "") if isinstance(n, dict) else ""
+                            notices.append({
+                                "Type": str(status).title(),
+                                "Paper Title": title,
+                                "Paper DOI": f"https://doi.org/{doi}" if doi else "",
+                                "Notice Link": f"https://doi.org/{notice_doi}" if notice_doi else "",
+                                "Date": date,
+                            })
+                    elif is_retracted:
+                        notices.append({
+                            "Type": "Retracted",
+                            "Paper Title": title,
+                            "Paper DOI": f"https://doi.org/{doi}" if doi else "",
+                            "Notice Link": "",
+                            "Date": "",
+                        })
+        except Exception:
+            pass
+    return notices
+
+
+def get_supporting_contrasting_links(dois, api_key, max_papers=30):
+    """Fetches clickable links to supporting and contradicting (contrasted) citing papers."""
+    if not api_key or not dois:
+        return [], False
+    headers = {"Authorization": f"Bearer {api_key}"}
+    links = []
+    api_blocked = False
+
+    for doi in dois[:max_papers]:
+        try:
+            r = requests.get(
+                f"https://api.scite.ai/api_partner/citations/citing/{doi}",
+                headers=headers,
+                params={"limit": 100, "offset": 0},
+                timeout=20,
+            )
+            if r.status_code in (401, 403):
+                api_blocked = True
+                break
+            if r.status_code != 200:
+                continue
+            citations = r.json().get("citations", [])
+            for c in citations:
+                ctype = (c.get("type") or "").lower()
+                if ctype in ("supporting", "contradicting"):
+                    source_doi = c.get("source", "")
+                    links.append({
+                        "Type": "Supporting" if ctype == "supporting" else "Contrasting",
+                        "Target Paper": f"https://doi.org/{doi}",
+                        "Citing Paper": f"https://doi.org/{source_doi}" if source_doi else "",
+                        "Section": (c.get("section") or "N/A").title(),
+                        "Scite Report": f"https://scite.ai/reports/{doi}",
+                    })
+        except Exception:
+            continue
+
+    return links, api_blocked    
     if not dois:
         return {"supporting": 0, "mentioning": 0, "contradicting": 0}
     headers = {"Content-Type": "application/json"}
