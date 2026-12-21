@@ -245,25 +245,21 @@ if query:
         else:
             st.info("No citing papers were found for this institute's publications in the last 2 years.")
         # Scite AI Smart Citations
-        st.subheader("Scite AI Smart Citations (Top 50 Papers with DOIs)")
+        # Scite AI Smart Citations
+        st.subheader("Scite AI Smart Citations (Recent Papers with DOIs)")
         dois = [
             w["doi"].replace("https://doi.org/", "").strip().lower()
             for w in works
             if w.get("doi")
         ]
-        if SCITE_API_KEY and dois:
-            with st.spinner("Fetching Smart Citations from Scite AI..."):
-                tallies = get_scite_tallies(dois, SCITE_API_KEY)
-            if tallies:
-                supporting = sum(v.get("supporting", 0) for v in tallies.values() if isinstance(v, dict))
-                contradicting = sum(v.get("contradicting", 0) for v in tallies.values() if isinstance(v, dict))
-                mentioning = sum(v.get("mentioning", 0) for v in tallies.values() if isinstance(v, dict))
-
-                m1, m2, m3 = st.columns(3)
-                m1.metric("Supporting", f"{supporting:,}")
-                m2.metric("Mentioning", f"{mentioning:,}")
-                m3.metric("Contradicting", f"{contradicting:,}")
-            else:
-                st.warning("Scite AI did not return tallies. Please double-check your API key.")
+        if dois:
+            with st.spinner(f"Fetching Smart Citations from Scite AI for {len(dois):,} papers..."):
+                totals = get_scite_tallies(dois, SCITE_API_KEY)
+            m1, m2, m3 = st.columns(3)
+            m1.metric("Supporting", f"{totals['supporting']:,}")
+            m2.metric("Mentioning", f"{totals['mentioning']:,}")
+            m3.metric("Contradicting", f"{totals['contradicting']:,}")
+        else:
+            st.info("No DOIs found in these recent papers to query Scite AI.")
         elif not SCITE_API_KEY:
             st.info("Add your Scite AI API key in the sidebar (or Streamlit Secrets) to load Smart Citations.")
