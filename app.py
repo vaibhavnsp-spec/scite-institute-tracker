@@ -259,6 +259,11 @@ if query:
             m1.metric("Supporting", f"{totals['supporting']:,}")
             m2.metric("Mentioning", f"{totals['mentioning']:,}")
             m3.metric("Contradicting", f"{totals['contradicting']:,}")
+            st.caption(
+                "Note: Smart Citations count individual citation statements from full-text articles indexed by Scite AI "
+                "(a single citing paper may contain multiple statements, while paywalled citing papers may not be classified). "
+                "As a result, this sum will naturally differ from the total citing-paper count shown above."
+            )
         else:
             st.info("No DOIs found in these recent papers to query Scite AI.")
         
