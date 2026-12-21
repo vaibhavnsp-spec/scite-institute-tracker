@@ -73,6 +73,35 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
 
 
 def get_scite_tallies(dois, api_key):
+    
+    if not dois:
+        return {"supporting": 0, "mentioning": 0, "contradicting": 0}
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    totals = {"supporting": 0, "mentioning": 0, "contradicting": 0}
+    # Scite's /tallies/aggregate accepts up to 100 DOIs per request
+    for i in range(0, len(dois), 100):
+        batch = dois[i:i + 100]
+        try:
+            r = requests.post(
+                "https://api.scite.ai/tallies/aggregate",
+                headers=headers,
+                json=batch,
+                timeout=30,
+            )
+            if r.status_code == 200:
+                data = r.json()
+                totals["supporting"] += data.get("supporting", 0)
+                totals["mentioning"] += data.get("mentioning", 0)
+                totals["contradicting"] += data.get("contradicting", 0)
+            else:
+                st.warning(f"Scite API returned status {r.status_code}: {r.text}")
+        except Exception as e:
+            st.warning(f"Scite API error: {e}")
+
+    return totals
 def get_editorial_notices(dois, api_key):
     """Fetches retraction status and editorial notices from Scite AI POST /papers."""
     if not dois:
@@ -164,35 +193,7 @@ def get_supporting_contrasting_links(dois, api_key, max_papers=30):
         except Exception:
             continue
 
-    return links, api_blocked    
-    if not dois:
-        return {"supporting": 0, "mentioning": 0, "contradicting": 0}
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-
-    totals = {"supporting": 0, "mentioning": 0, "contradicting": 0}
-    # Scite's /tallies/aggregate accepts up to 100 DOIs per request
-    for i in range(0, len(dois), 100):
-        batch = dois[i:i + 100]
-        try:
-            r = requests.post(
-                "https://api.scite.ai/tallies/aggregate",
-                headers=headers,
-                json=batch,
-                timeout=30,
-            )
-            if r.status_code == 200:
-                data = r.json()
-                totals["supporting"] += data.get("supporting", 0)
-                totals["mentioning"] += data.get("mentioning", 0)
-                totals["contradicting"] += data.get("contradicting", 0)
-            else:
-                st.warning(f"Scite API returned status {r.status_code}: {r.text}")
-        except Exception as e:
-            st.warning(f"Scite API error: {e}")
-
-    return totals
+    return links, api_blocked
 
 
 def estimate_self_vs_external(works, inst_id, inst_name):
