@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 import streamlit as st
 import requests
 import pandas as pd
@@ -40,11 +41,12 @@ def get_institution_overview(inst_id):
     return r.json()
 
 
-def get_recent_works(inst_id, max_works=50):
+def get_recent_works(inst_id, max_works=50, years_back=2):
     short_id = inst_id.split("/")[-1]
+    cutoff_date = (datetime.now() - timedelta(days=365 * years_back)).strftime("%Y-%m-%d")
     url = f"{OPENALEX_BASE}/works"
     params = {
-        "filter": f"authorships.institutions.id:{short_id},has_doi:true",
+        "filter": f"authorships.institutions.id:{short_id},has_doi:true,from_publication_date:{cutoff_date}",
         "sort": "cited_by_count:desc",
         "per-page": max_works,
     }
