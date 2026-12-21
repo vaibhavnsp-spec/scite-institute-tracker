@@ -357,6 +357,67 @@ if query:
                 "(a single citing paper may contain multiple statements, while paywalled citing papers may not be classified). "
                 "As a result, this sum will naturally differ from the total citing-paper count shown above."
             )
+            st.subheader("Editorial Notices (Retractions, Corrections, Concerns & Errata)")
+            with st.spinner("Checking editorial notices via Scite AI..."):
+                notices = get_editorial_notices(dois, SCITE_API_KEY)
+
+            if notices:
+                df_notices = pd.DataFrame(notices)
+                notice_counts = df_notices["Type"].value_counts()
+                cols = st.columns(min(len(notice_counts), 4))
+                for idx, (ntype, ncount) in enumerate(notice_counts.items()):
+                    cols[idx % len(cols)].metric(ntype, f"{ncount:,}")
+                st.dataframe(
+                    df_notices,
+                    use_container_width=True,
+                    column_config={
+                        "Paper DOI": st.column_config.LinkColumn("Paper Link"),
+                        "Notice Link": st.column_config.LinkColumn("Notice Link"),
+                    },
+                )
+            else:
+                st.success("No editorial notices (retractions, corrections, concerns, or errata) found for these recent papers.")
+
+            # -----------------------------------
+            # Links to Supporting & Contrasting Citations
+            # -----------------------------------
+            st.subheader("Supporting & Contrasting Citation Links")
+            if SCITE_API_KEY:
+                with st.spinner("Fetching supporting and contrasting citation links (top 30 papers)..."):
+                    sc_links, api_blocked = get_supporting_contrasting_links(dois, SCITE_API_KEY, max_papers=30)
+
+                if sc_links:
+                    df_links = pd.DataFrame(sc_links)
+                    st.dataframe(
+                        df_links,
+                        use_container_width=True,
+                        column_config={
+                            "Target Paper": st.column_config.LinkColumn("Cited Paper"),
+                            "Citing Paper": st.column_config.LinkColumn("Citing Paper"),
+                            "Scite Report": st.column_config.LinkColumn("Scite Report"),
+                        },
+                    )
+                elif api_blocked:
+                    st.info(
+                        "Your current Scite API key does not have access to the individual citation graph endpoint. "
+                        "You can still inspect each paper's supporting and contrasting citations directly using the Scite Report links below:"
+                    )
+                    report_df = pd.DataFrame([
+                        {"Paper DOI": f"https://doi.org/{d}", "Scite Report": f"https://scite.ai/reports/{d}"}
+                        for d in dois[:30]
+                    ])
+                    st.dataframe(
+                        report_df,
+                        use_container_width=True,
+                        column_config={
+                            "Paper DOI": st.column_config.LinkColumn("Paper Link"),
+                            "Scite Report": st.column_config.LinkColumn("View on Scite"),
+                        },
+                    )
+                else:
+                    st.info("No supporting or contrasting citations found in the top 30 recent papers.")
+            else:
+                st.info("Add your Scite AI API key in Streamlit Secrets to fetch individual supporting and contrasting citation links.")
         else:
             st.info("No DOIs found in these recent papers to query Scite AI.")
         
