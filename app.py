@@ -194,31 +194,38 @@ if query:
                 st.dataframe(df_year, use_container_width=True)
 
         # Self-Citations vs External Citations (Sampled from top papers)
-        st.subheader("Self-Citations vs. Other Researchers")
-        with st.spinner("Checking citing papers to separate self-citations from external citations..."):
-            self_cites, ext_cites = estimate_self_vs_external(works, inst_id, inst_name)
-            total_sampled = self_cites + ext_cites
+        st.subheader("Self-Citations vs. Other Researchers (Last 2 Years)")
 
-        if total_sampled > 0:
-            s_pct = round((self_cites / total_sampled) * 100, 1)
-            e_pct = round((ext_cites / total_sampled) * 100, 1)
+        st.info(
+            f"**How to read these numbers:** This analysis scans the papers published by "
+            f"**{inst_name}** in the **last 2 years** that have received at least 1 citation "
+            f"({len(works):,} papers found, up to the 1,000-paper limit). For each paper, we "
+            f"inspect its citing papers (up to 200 per paper) and check whether any author on the "
+            f"citing paper is also affiliated with **{inst_name}**:\n\n"
+            f"- **Institutional Self-Citation:** At least one author on the citing paper belongs to **{inst_name}**.\n"
+            f"- **Other Researchers (External):** None of the authors on the citing paper belong to **{inst_name}**."
+        )
 
-            sc1, sc2, sc3 = st.columns(3)
-            sc1.metric("Institutional Self-Citations (sample)", f"{self_cites:,}", f"{s_pct}%")
-            sc2.metric("Other Researchers (sample)", f"{ext_cites:,}", f"{e_pct}%")
-            sc3.metric("Citing Papers Sampled", f"{total_sampled:,}")
+        self_cites, ext_cites, papers_checked = estimate_self_vs_external(works, inst_id, inst_name)
+        total_citing = self_cites + ext_cites
+
+        if total_citing > 0:
+            s_pct = round((self_cites / total_citing) * 100, 1)
+            e_pct = round((ext_cites / total_citing) * 100, 1)
+
+            sc1, sc2, sc3, sc4 = st.columns(4)
+            sc1.metric("Self-Citations", f"{self_cites:,}", f"{s_pct}%")
+            sc2.metric("Other Researchers", f"{ext_cites:,}", f"{e_pct}%")
+            sc3.metric("Total Citing Papers Checked", f"{total_citing:,}")
+            sc4.metric("Recent Papers Analyzed", f"{papers_checked:,}")
 
             df_split = pd.DataFrame({
                 "Type": ["Self-Citations (Same Institute)", "Other Researchers"],
                 "Count": [self_cites, ext_cites],
             }).set_index("Type")
             st.bar_chart(df_split)
-            st.caption(
-                "Calculated from a sample of citing papers on this institute's top 20 most-cited works so the app stays fast."
-            )
         else:
-            st.info("Could not sample citing papers for this institute right now.")
-
+            st.info("No citing papers were found for this institute's publications in the last 2 years.")
         # Scite AI Smart Citations
         st.subheader("Scite AI Smart Citations (Top 50 Papers with DOIs)")
         dois = [
