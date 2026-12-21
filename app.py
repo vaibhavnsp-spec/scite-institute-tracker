@@ -261,5 +261,4 @@ if query:
             m3.metric("Contradicting", f"{totals['contradicting']:,}")
         else:
             st.info("No DOIs found in these recent papers to query Scite AI.")
-        elif not SCITE_API_KEY:
-            st.info("Add your Scite AI API key in the sidebar (or Streamlit Secrets) to load Smart Citations.")
+        
