@@ -152,8 +152,10 @@ def get_editorial_notices(dois, api_key):
                             "Notice Link": "",
                             "Date": "",
                         })
-        except Exception:
-            pass
+            else:
+                st.warning(f"Scite /papers returned status {r.status_code}: {r.text}")
+        except Exception as e:
+            st.warning(f"Scite /papers error: {e}")
     return notices
 
 
