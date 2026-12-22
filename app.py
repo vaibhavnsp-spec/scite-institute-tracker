@@ -152,19 +152,21 @@ def get_editorial_notices(dois, api_key):
 
 
 def get_supporting_contrasting_links(dois, api_key, max_papers=30):
-    """Fetches clickable links to supporting and contradicting (contrasted) citing papers."""
-    if not api_key or not dois:
+    """Fetches clickable links to supporting and contradicting (contrasted) citing papers via GET /papers/sources/{doi}."""
+    if not dois:
         return [], False
-    headers = {"Authorization": f"Bearer {api_key}"}
+    headers = {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
     links = []
     api_blocked = False
 
     for doi in dois[:max_papers]:
         try:
             r = requests.get(
-                f"https://api.scite.ai/api_partner/citations/citing/{doi}",
+                f"https://api.scite.ai/papers/sources/{doi}",
                 headers=headers,
-                params={"limit": 100, "offset": 0},
                 timeout=20,
             )
             if r.status_code in (401, 403):
@@ -172,11 +174,16 @@ def get_supporting_contrasting_links(dois, api_key, max_papers=30):
                 break
             if r.status_code != 200:
                 continue
-            citations = r.json().get("citations", [])
-            for c in citations:
-                ctype = (c.get("type") or "").lower()
-                if ctype in ("supporting", "contradicting"):
-                    source_doi = c.get("source", "")
+
+            data = r.json()
+            # Handle list or dict wrapper cleanly
+            items = data if isinstance(data, list) else data.get("citations", data.get("sources", data.get("papers", [])))
+            for c in items:
+                if not isinstance(c, dict):
+                    continue
+                ctype = (c.get("type") or c.get("classification") or "").lower()
+                if ctype in ("supporting", "contradicting", "contrasting"):
+                    source_doi = c.get("source") or c.get("doi") or ""
                     links.append({
                         "Type": "Supporting" if ctype == "supporting" else "Contrasting",
                         "Target Paper": f"https://doi.org/{doi}",
@@ -188,7 +195,6 @@ def get_supporting_contrasting_links(dois, api_key, max_papers=30):
             continue
 
     return links, api_blocked
-
 
 def estimate_self_vs_external(works, inst_id, inst_name):
     short_id = inst_id.split("/")[-1]
