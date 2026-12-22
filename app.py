@@ -1,15 +1,17 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 import streamlit as st
 import requests
 import pandas as pd
 
 st.set_page_config(page_title="Institute Research & Citation Tracker", layout="wide")
+
 if "inst_id" not in st.session_state:
     st.session_state.inst_id = None
 if "inst_name" not in st.session_state:
     st.session_state.inst_name = None
 if "works" not in st.session_state:
     st.session_state.works = []
+
 st.title("Institute Research Output & Citation Tracker")
 
 # -----------------------------------
@@ -24,8 +26,6 @@ if not SCITE_API_KEY:
     )
 
 OPENALEX_BASE = "https://api.openalex.org"
-SCITE_TALLIES_URL = "https://api.scite.ai/tallies"
-SCITE_CITING_URL = "https://api.scite.ai/api_partner/citations/citing"
 
 
 # -----------------------------------
@@ -33,11 +33,10 @@ SCITE_CITING_URL = "https://api.scite.ai/api_partner/citations/citing"
 # -----------------------------------
 def search_institutions(query):
     params = {"search": query, "per_page": 10}
-    # Pass free OpenAlex API key if you add it to Streamlit Secrets
     if "OPENALEX_API_KEY" in st.secrets:
         params["api_key"] = st.secrets["OPENALEX_API_KEY"]
 
-    r = requests.get("https://api.openalex.org/institutions", params=params, timeout=30)
+    r = requests.get(f"{OPENALEX_BASE}/institutions", params=params, timeout=30)
     if r.status_code != 200:
         st.error(f"OpenAlex API error ({r.status_code}): {r.text}")
         return []
@@ -47,7 +46,10 @@ def search_institutions(query):
 def get_institution_overview(inst_id):
     short_id = inst_id.split("/")[-1]
     url = f"{OPENALEX_BASE}/institutions/{short_id}"
-    r = requests.get(url, timeout=20)
+    params = {}
+    if "OPENALEX_API_KEY" in st.secrets:
+        params["api_key"] = st.secrets["OPENALEX_API_KEY"]
+    r = requests.get(url, params=params, timeout=20)
     r.raise_for_status()
     return r.json()
 
@@ -66,7 +68,7 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
         if "OPENALEX_API_KEY" in st.secrets:
             params["api_key"] = st.secrets["OPENALEX_API_KEY"]
 
-        r = requests.get("https://api.openalex.org/works", params=params, timeout=30)
+        r = requests.get(f"{OPENALEX_BASE}/works", params=params, timeout=30)
         if r.status_code != 200:
             st.warning(f"OpenAlex /works error ({r.status_code}): {r.text}")
             break
@@ -79,8 +81,8 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
             break
     return works[:max_works]
 
+
 def get_scite_tallies(dois, api_key):
-    
     if not dois:
         return {"supporting": 0, "mentioning": 0, "contradicting": 0}
     headers = {"Content-Type": "application/json"}
@@ -88,7 +90,6 @@ def get_scite_tallies(dois, api_key):
         headers["Authorization"] = f"Bearer {api_key}"
 
     totals = {"supporting": 0, "mentioning": 0, "contradicting": 0}
-    # Scite's /tallies/aggregate accepts up to 100 DOIs per request
     for i in range(0, len(dois), 100):
         batch = dois[i:i + 100]
         try:
@@ -109,6 +110,8 @@ def get_scite_tallies(dois, api_key):
             st.warning(f"Scite API error: {e}")
 
     return totals
+
+
 def get_editorial_notices(dois, api_key):
     """Fetches retraction status and editorial notices from Scite AI POST /papers."""
     if not dois:
@@ -118,7 +121,6 @@ def get_editorial_notices(dois, api_key):
         headers["Authorization"] = f"Bearer {api_key}"
 
     notices = []
-    # Scite POST /papers accepts up to 500 DOIs per request
     for i in range(0, len(dois), 500):
         batch = dois[i:i + 500]
         try:
@@ -191,7 +193,6 @@ def get_supporting_contrasting_links(dois, api_key, max_papers=30):
                 continue
 
             data = r.json()
-            # Handle list or dict wrapper cleanly
             items = data if isinstance(data, list) else data.get("citations", data.get("sources", data.get("papers", [])))
             for c in items:
                 if not isinstance(c, dict):
@@ -211,6 +212,7 @@ def get_supporting_contrasting_links(dois, api_key, max_papers=30):
 
     return links, api_blocked
 
+
 def estimate_self_vs_external(works, inst_id, inst_name):
     short_id = inst_id.split("/")[-1]
     self_cites = 0
@@ -227,6 +229,9 @@ def estimate_self_vs_external(works, inst_id, inst_name):
 
         url = f"{OPENALEX_BASE}/works"
         params = {"filter": f"cites:{work_id}", "per-page": 200}
+        if "OPENALEX_API_KEY" in st.secrets:
+            params["api_key"] = st.secrets["OPENALEX_API_KEY"]
+
         try:
             r = requests.get(url, params=params, timeout=20)
             if r.status_code == 200:
@@ -290,6 +295,7 @@ if query:
             overview = get_institution_overview(inst_id)
             works = get_recent_works(inst_id, max_works=1000)
             st.session_state.inst_id = inst_id
+            st.session_state.inst_name = inst_name
             st.session_state.works = works
 
         # KPI Cards
@@ -321,40 +327,6 @@ if query:
             with st.expander("View Year-wise Data Table"):
                 st.dataframe(df_year, use_container_width=True)
 
-        # Self-Citations vs External Citations (Sampled from top papers)
-        st.subheader("Self-Citations vs. Other Researchers (Last 2 Years)")
-
-        st.info(
-            f"**How to read these numbers:** This analysis scans the papers published by "
-            f"**{inst_name}** in the **last 2 years** that have received at least 1 citation "
-            f"({len(works):,} papers found, up to the 1,000-paper limit). For each paper, we "
-            f"inspect its citing papers (up to 200 per paper) and check whether any author on the "
-            f"citing paper is also affiliated with **{inst_name}**:\n\n"
-            f"- **Institutional Self-Citation:** At least one author on the citing paper belongs to **{inst_name}**.\n"
-            f"- **Other Researchers (External):** None of the authors on the citing paper belong to **{inst_name}**."
-        )
-
-        self_cites, ext_cites, papers_checked = estimate_self_vs_external(works, inst_id, inst_name)
-        total_citing = self_cites + ext_cites
-
-        if total_citing > 0:
-            s_pct = round((self_cites / total_citing) * 100, 1)
-            e_pct = round((ext_cites / total_citing) * 100, 1)
-
-            sc1, sc2, sc3, sc4 = st.columns(4)
-            sc1.metric("Self-Citations", f"{self_cites:,}", f"{s_pct}%")
-            sc2.metric("Other Researchers", f"{ext_cites:,}", f"{e_pct}%")
-            sc3.metric("Total Citing Papers Checked", f"{total_citing:,}")
-            sc4.metric("Recent Papers Analyzed", f"{papers_checked:,}")
-
-            df_split = pd.DataFrame({
-                "Type": ["Self-Citations (Same Institute)", "Other Researchers"],
-                "Count": [self_cites, ext_cites],
-            }).set_index("Type")
-            st.bar_chart(df_split)
-        else:
-            st.info("No citing papers were found for this institute's publications in the last 2 years.")
-        # Scite AI Smart Citations
         # Scite AI Smart Citations
         st.subheader("Scite AI Smart Citations (Recent Papers with DOIs)")
         dois = [
@@ -371,9 +343,10 @@ if query:
             m3.metric("Contradicting", f"{totals['contradicting']:,}")
             st.caption(
                 "Note: Smart Citations count individual citation statements from full-text articles indexed by Scite AI "
-                "(a single citing paper may contain multiple statements, while paywalled citing papers may not be classified). "
-                "As a result, this sum will naturally differ from the total citing-paper count shown above."
+                "(a single citing paper may contain multiple statements, while paywalled citing papers may not be classified)."
             )
+
+            # Editorial Notices
             st.subheader("Editorial Notices (Retractions, Corrections, Concerns & Errata)")
             with st.spinner("Checking editorial notices via Scite AI..."):
                 notices = get_editorial_notices(dois, SCITE_API_KEY)
@@ -395,9 +368,7 @@ if query:
             else:
                 st.success("No editorial notices (retractions, corrections, concerns, or errata) found for these recent papers.")
 
-            # -----------------------------------
             # Links to Supporting & Contrasting Citations
-            # -----------------------------------
             st.subheader("Supporting & Contrasting Citation Links")
             if SCITE_API_KEY:
                 with st.spinner("Fetching supporting and contrasting citation links (top 30 papers)..."):
@@ -437,10 +408,14 @@ if query:
                 st.info("Add your Scite AI API key in Streamlit Secrets to fetch individual supporting and contrasting citation links.")
         else:
             st.info("No DOIs found in these recent papers to query Scite AI.")
+
+# -----------------------------------
+# Optional Self-Citation Analysis
+# -----------------------------------
 st.divider()
 st.subheader("Self-Citations vs. External Citations (Optional)")
 st.caption(
-    "Checking who cited each paper requires one API call per paper. "
+    "Checking who cited each paper requires one API call per paper (up to 200 citing papers inspected per paper). "
     "Use the slider below to pick a sample size and run this check only when needed."
 )
 
@@ -462,16 +437,22 @@ if st.session_state.works:
         with st.spinner(
             f"Checking citing papers for {len(sample_works):,} papers (this may take a moment)..."
         ):
-            self_cites, ext_cites = estimate_self_vs_external(
-                st.session_state.inst_id, sample_works
+            self_cites, ext_cites, papers_checked = estimate_self_vs_external(
+                sample_works,
+                st.session_state.inst_id,
+                st.session_state.inst_name or "",
             )
 
-        total_checked = self_cites + ext_cites
-        if total_checked > 0:
-            c1, c2, c3 = st.columns(3)
-            c1.metric("Self-Citations (Same Institute)", f"{self_cites:,}")
-            c2.metric("Other Researchers", f"{ext_cites:,}")
-            c3.metric("Self-Citation %", f"{(self_cites / total_checked) * 100:.1f}%")
+        total_citing = self_cites + ext_cites
+        if total_citing > 0:
+            s_pct = round((self_cites / total_citing) * 100, 1)
+            e_pct = round((ext_cites / total_citing) * 100, 1)
+
+            sc1, sc2, sc3, sc4 = st.columns(4)
+            sc1.metric("Self-Citations", f"{self_cites:,}", f"{s_pct}%")
+            sc2.metric("Other Researchers", f"{ext_cites:,}", f"{e_pct}%")
+            sc3.metric("Total Citing Papers Checked", f"{total_citing:,}")
+            sc4.metric("Recent Papers Analyzed", f"{papers_checked:,}")
 
             df_split = pd.DataFrame({
                 "Type": ["Self-Citations (Same Institute)", "Other Researchers"],
@@ -480,4 +461,3 @@ if st.session_state.works:
             st.bar_chart(df_split)
         else:
             st.info("No citing papers were found for the sampled publications.")
-        
