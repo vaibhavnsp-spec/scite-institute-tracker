@@ -273,7 +273,7 @@ if query:
     if st.button("Analyze Institute", type="primary"):
         with st.spinner("Fetching research output & citations..."):
             overview = get_institution_overview(inst_id)
-            works = get_recent_works(inst_id, max_works=50)
+            works = get_recent_works(inst_id, max_works=1000)
 
         # KPI Cards
         total_works = overview.get("works_count", 0)
