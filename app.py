@@ -57,8 +57,12 @@ def get_recent_works(inst_id, years_back=2, max_works=1000):
             "per_page": 100,
             "page": page,
         }
+        if "OPENALEX_API_KEY" in st.secrets:
+            params["api_key"] = st.secrets["OPENALEX_API_KEY"]
+
         r = requests.get("https://api.openalex.org/works", params=params, timeout=30)
         if r.status_code != 200:
+            st.warning(f"OpenAlex /works error ({r.status_code}): {r.text}")
             break
         batch = r.json().get("results", [])
         if not batch:
