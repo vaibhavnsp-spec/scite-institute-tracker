@@ -26,10 +26,15 @@ SCITE_CITING_URL = "https://api.scite.ai/api_partner/citations/citing"
 # Helper Functions
 # -----------------------------------
 def search_institutions(query):
-    url = f"{OPENALEX_BASE}/institutions"
-    params = {"search": query, "per-page": 10}
-    r = requests.get(url, params=params, timeout=20)
-    r.raise_for_status()
+    params = {"search": query, "per_page": 10}
+    # Pass free OpenAlex API key if you add it to Streamlit Secrets
+    if "OPENALEX_API_KEY" in st.secrets:
+        params["api_key"] = st.secrets["OPENALEX_API_KEY"]
+
+    r = requests.get("https://api.openalex.org/institutions", params=params, timeout=30)
+    if r.status_code != 200:
+        st.error(f"OpenAlex API error ({r.status_code}): {r.text}")
+        return []
     return r.json().get("results", [])
 
 
