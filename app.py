@@ -118,7 +118,7 @@ def get_editorial_notices(dois, api_key):
             r = requests.post(
                 "https://api.scite.ai/papers",
                 headers=headers,
-                json={"dois": batch},
+                json=batch,
                 timeout=30,
             )
             if r.status_code == 200:
