@@ -438,4 +438,47 @@ if query:
                 st.info("Add your Scite AI API key in Streamlit Secrets to fetch individual supporting and contrasting citation links.")
         else:
             st.info("No DOIs found in these recent papers to query Scite AI.")
+st.divider()
+st.subheader("Self-Citations vs. External Citations (Optional)")
+st.caption(
+    "Checking who cited each paper requires one API call per paper. "
+    "Use the slider below to pick a sample size and run this check only when needed."
+)
+
+if st.session_state.works:
+    total_available = len(st.session_state.works)
+    sample_options = [n for n in [50, 100, 200, 500, 1000] if n <= total_available]
+    if total_available not in sample_options:
+        sample_options.append(total_available)
+
+    sample_size = st.select_slider(
+        "Number of recent papers to sample",
+        options=sample_options,
+        value=sample_options[0],
+        key="self_cite_sample_slider",
+    )
+
+    if st.button("Analyze Self-Citations (optional)", key="run_self_cite_btn"):
+        sample_works = st.session_state.works[:sample_size]
+        with st.spinner(
+            f"Checking citing papers for {len(sample_works):,} papers (this may take a moment)..."
+        ):
+            self_cites, ext_cites = estimate_self_vs_external(
+                st.session_state.inst_id, sample_works
+            )
+
+        total_checked = self_cites + ext_cites
+        if total_checked > 0:
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Self-Citations (Same Institute)", f"{self_cites:,}")
+            c2.metric("Other Researchers", f"{ext_cites:,}")
+            c3.metric("Self-Citation %", f"{(self_cites / total_checked) * 100:.1f}%")
+
+            df_split = pd.DataFrame({
+                "Type": ["Self-Citations (Same Institute)", "Other Researchers"],
+                "Count": [self_cites, ext_cites],
+            }).set_index("Type")
+            st.bar_chart(df_split)
+        else:
+            st.info("No citing papers were found for the sampled publications.")
         
