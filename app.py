@@ -4,6 +4,12 @@ import requests
 import pandas as pd
 
 st.set_page_config(page_title="Institute Research & Citation Tracker", layout="wide")
+if "inst_id" not in st.session_state:
+    st.session_state.inst_id = None
+if "inst_name" not in st.session_state:
+    st.session_state.inst_name = None
+if "works" not in st.session_state:
+    st.session_state.works = []
 st.title("Institute Research Output & Citation Tracker")
 
 # -----------------------------------
