@@ -289,6 +289,9 @@ if query:
         with st.spinner("Fetching research output & citations..."):
             overview = get_institution_overview(inst_id)
             works = get_recent_works(inst_id, max_works=1000)
+            st.session_state.inst_id = inst_id
+            st.session_state.inst_name = selected_name  # use your existing variable name for the selected institute
+            st.session_state.works = works
 
         # KPI Cards
         total_works = overview.get("works_count", 0)
